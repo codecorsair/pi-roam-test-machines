@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jbcode.test-machines",
+	"version": "0.1.0",
+	"title": "Test Machines",
+	"description": "See, control and test on VMs, containers and other machines: libvirt and Tart VMs, Docker, Podman and LXC containers, and machines over SSH, with tools for agents.",
+	"requires": ["pi.control", "pi.harness", "pi.sign-in", "pi.things", "pi.transcript"]
+}

@@ -1,0 +1,61 @@
+{
+	"name": "@jbcode/pi-roam-test-machines",
+	"version": "0.1.0",
+	"description": "See, control and test on VMs, containers and other machines: libvirt and Tart VMs, Docker, Podman and LXC containers, and machines over SSH, with tools for agents.",
+	"type": "module",
+	"license": "MIT",
+	"keywords": [
+		"pi-roam-plugin",
+		"libvirt",
+		"docker",
+		"testing",
+		"virtual-machine"
+	],
+	"files": [
+		"plugin.json",
+		"*.ts",
+		"*.tsx",
+		"web.module.css",
+		"README.md",
+		"CHANGELOG.md",
+		"LICENSE",
+		"media/test-machines.png",
+		"tsconfig.json"
+	],
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web.ts": "./contract.web.ts"
+	},
+	"os": [
+		"linux",
+		"darwin"
+	],
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"dependencies": {
+		"@novnc/novnc": "1.4.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0",
+		"@biomejs/biome": "2.3.5",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\""
+	},
+	"publishConfig": {
+		"registry": "https://registry.npmjs.org/",
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/codecorsair/pi-roam-releases.git"
+	}
+}
