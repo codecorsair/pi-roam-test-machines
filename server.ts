@@ -1,7 +1,7 @@
 // The targets on the server, found afresh at each call: what owners decide on the page, and what agents ask for.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { allow, constant, contribute, defineFacet, deny, forbidden, invalid } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { admitOwner, Http, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -15,7 +15,7 @@ import { imageTags, localImages, searchImages } from "./images.ts";
 import { messages } from "./messages.ts";
 import { testMachinesPlugin } from "./plugin.ts";
 import { act, removeContainer, run } from "./providers.ts";
-import { bridge, tickets, upstreamOf } from "./screen.ts";
+import { bridge, tickets, upstreamOf, vncCheck } from "./screen.ts";
 import { openStore, owned, type Store, toggled } from "./store.ts";
 
 const Switches = testMachinesPlugin.thingValue(ToolsKind, "switches", switchesValue(SWITCHES));
@@ -43,6 +43,7 @@ export default defineFacet((host) => {
 	const screens = tickets();
 	// The page asks every few seconds: what other machines answered is shared and renewed behind the answers.
 	const machines = remembering(run);
+	const vncAnswers = vncCheck();
 	contribute(host, testMachinesPlugin.id("screen"), (self) => {
 		self.contribute(Http, {
 			sockets: {
@@ -66,6 +67,7 @@ export default defineFacet((host) => {
 					machines.look(state.hosts),
 					readFile(join(homedir(), ".ssh", "config"), "utf8").catch(() => ""),
 				]);
+				const unready = targets.some((target) => target.provider === "host") && !(await vncAnswers());
 				return {
 					hosts: state.hosts,
 					connecting,
@@ -78,6 +80,7 @@ export default defineFacet((host) => {
 						revertable: state.revertable.includes(target.id),
 						guest: state.guests[target.id] === undefined ? null : { password: "", ...state.guests[target.id]! },
 						note: state.notes[target.id] ?? "",
+						needsSetup: unready && target.provider === "host",
 					})),
 					images: state.images,
 					problems,
@@ -146,18 +149,15 @@ export default defineFacet((host) => {
 					return list();
 				},
 				guest: async ({ id, user, key, host: address, password }) => {
-					const full = (path: string) => (path.startsWith("~/") ? join(homedir(), path.slice(2)) : path);
+					const full = (path: string) => (/^~[/\\]/.test(path) ? join(homedir(), path.slice(2)) : path);
 					const file = full(key);
 					const secret = full(password);
-					if (secret !== "" && !secret.startsWith("/")) {
+					if (secret !== "" && !isAbsolute(secret)) {
 						throw invalid("args", "test-machines: not a password file", {
 							message: messages.message("badGuest"),
 						});
 					}
-					if (
-						user !== "" &&
-						(!SAFE.test(user) || !file.startsWith("/") || (address !== "" && !SAFE.test(address)))
-					) {
+					if (user !== "" && (!SAFE.test(user) || !isAbsolute(file) || (address !== "" && !SAFE.test(address)))) {
 						throw invalid("args", "test-machines: not a user, key file or host", {
 							message: messages.message("badGuest"),
 						});

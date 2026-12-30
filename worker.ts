@@ -110,7 +110,8 @@ export default defineFacet((_host, self) => {
 		}),
 		defineTool({
 			name: named("screenshot"),
-			description: "The screen of a VM or a Mac as an image block to pass to image().",
+			description:
+				"The screen of a VM, a Mac or this Windows device (host:this) as an image block to pass to image().",
 			parameters: obj({ id: Id }),
 			structuredOutputSchema: obj({ type: str(), mimeType: str(), data: str() }),
 			replay: "safe",
@@ -172,6 +173,7 @@ export default defineFacet((_host, self) => {
 		instructions:
 			"list, then claim, then up. Release what you claimed when done, and shut down only what you started. " +
 			"A target that is view only, or has no guest access, needs a person: say so instead of working around it. " +
+			"host:this is the desktop of the Windows machine Roam runs on, which a person may be watching. To show them something, open it in a visible program with your own shell (Start-Process msedge <url>), then screenshot it. " +
 			"On Windows work under C:\\\\work. Delete what you no longer need.",
 	});
 });

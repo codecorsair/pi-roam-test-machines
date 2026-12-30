@@ -20,7 +20,7 @@ import {
 	VisibilityOffIcon,
 } from "./icons.tsx";
 import { messages } from "./messages.ts";
-import { type Action, type Guest, isVm, type Shown } from "./shown.ts";
+import { type Action, type Guest, isMachine, isVm, type Shown } from "./shown.ts";
 import css from "./web.module.css";
 
 export const KIND = {
@@ -30,11 +30,13 @@ export const KIND = {
 	podman: "Podman",
 	incus: "LXC",
 	ssh: "SSH",
+	host: "Desktop",
 } as const;
 
 /** What a target is, at a glance. */
 function iconOf(target: Shown) {
 	if (isVm(target)) return ComputerIcon;
+	if (target.provider === "host") return DesktopWindowsIcon;
 	if (target.provider !== "ssh") return DeployedCodeIcon;
 	return /^Darwin/.test(target.detail) ? LaptopMacIcon : DnsIcon;
 }
@@ -60,16 +62,19 @@ export interface RowProps extends RowActions {
 	busy: string | undefined;
 	/** It was told to shut down and is still on. */
 	stopping: boolean;
+	/** Shown under a target that has to be set up before it is of use. */
+	setup?: React.ReactNode;
 }
 
-export function TargetRow({ target, pending, busy, stopping, ...actions }: RowProps) {
+export function TargetRow({ target, pending, busy, stopping, setup, ...actions }: RowProps) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(false);
 	// Forcing off loses what the guest hasn't written: a second press.
 	const [sure, setSure] = useState(false);
-	const machine = target.provider === "ssh";
+	const machine = isMachine(target);
+	const here = target.provider === "host";
 	const running = target.state === "running";
-	const screen = running && (isVm(target) || /^Darwin/.test(target.detail));
+	const screen = running && !target.needsSetup && (isVm(target) || here || /^Darwin/.test(target.detail));
 	const snapshots = isVm(target) || (target.provider === "incus" && !target.made);
 	// A VM's words for its state repeat the badge, and a bare image id says nothing.
 	const detail = target.provider === "libvirt" || /^[0-9a-f]{12}$/.test(target.detail) ? "" : target.detail;
@@ -167,6 +172,7 @@ export function TargetRow({ target, pending, busy, stopping, ...actions }: RowPr
 					)}
 				</div>
 			</div>
+			{target.needsSetup && setup}
 			{open && (
 				<div className={css.details}>
 					<dl className={css.facts}>
@@ -270,7 +276,7 @@ export function TargetRow({ target, pending, busy, stopping, ...actions }: RowPr
 								{t(sure ? "confirmKill" : "kill")}
 							</Button>
 						)}
-						{machine && (
+						{target.provider === "ssh" && (
 							<Button
 								data-tm-remove
 								hierarchy="secondary"

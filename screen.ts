@@ -14,7 +14,43 @@ export interface Upstream {
 	address?: string;
 }
 
-export async function upstreamOf(run: Run, target: Target): Promise<Upstream> {
+/** Whether something takes connections on this device's loopback `port`. */
+function listening(port: number): Promise<boolean> {
+	return new Promise((resolve) => {
+		const socket = connect(port, "127.0.0.1");
+		const answer = (open: boolean) => {
+			socket.destroy();
+			resolve(open);
+		};
+		socket.setTimeout(3000, () => answer(false));
+		socket.once("connect", () => answer(true));
+		socket.once("error", () => answer(false));
+	});
+}
+
+/** How long a VNC server that answered is taken to be there still: it isn't called on at every look of the page. */
+const ANSWERED_MS = 60_000;
+
+export function vncCheck(port = 5900, now: () => number = Date.now) {
+	let until = 0;
+	return async (): Promise<boolean> => {
+		if (now() < until) return true;
+		const open = await listening(port);
+		if (open) until = now() + ANSWERED_MS;
+		return open;
+	};
+}
+
+export async function upstreamOf(run: Run, target: Target, vncPort = 5900): Promise<Upstream> {
+	if (target.provider === "host") {
+		// Said here: a refused connection would only show as a screen that ends.
+		if (!(await listening(vncPort))) {
+			throw new Error(
+				`no VNC server answers on 127.0.0.1:${vncPort}: install one, such as TightVNC, and allow loopback connections`,
+			);
+		}
+		return { host: "", port: vncPort };
+	}
 	// A Mac's Screen Sharing.
 	if (target.provider === "ssh") return { host: target.host, port: 5900 };
 	// A Tart guest's own Screen Sharing, reached from the Mac it runs on.

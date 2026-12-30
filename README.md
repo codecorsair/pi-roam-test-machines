@@ -3,11 +3,11 @@
 See the VMs, containers and machines you test on, start and stop them, watch their screens, and let agents in Pi Roam
 test on the ones you allow.
 
-![The Test Machines page: VMs and containers with their state and actions](https://cdn.jsdelivr.net/npm/@jbcode/pi-roam-test-machines@0.1.0/media/test-machines.png)
+![The Test Machines page: VMs and containers with their state and actions](https://cdn.jsdelivr.net/npm/@jbcode/pi-roam-test-machines@0.2.0/media/test-machines.png)
 
 ## Install
 
-Requires Pi Roam 1.10 or later in the 1.x series, on Linux or macOS. On the Roam host:
+Requires Pi Roam 1.10 or later in the 1.x series. On the Roam host:
 
 ```sh
 pi-roam plugin install npm:@jbcode/pi-roam-test-machines
@@ -90,6 +90,15 @@ LXC images are named `images:…`. In Incus's restricted user project, snapshots
   over HTTPS or on `localhost`.
 - A real Mac's **screenshots** for agents need a tmux server `gui` started in its desktop session, from a terminal with
   Screen Recording allowed: `tmux -L gui new -d -s gui`.
+
+### This Windows device
+
+When Roam runs on Windows, **This device** lists the machine itself, so you can watch its desktop from wherever you use
+Roam: enable it, then **Show screen**. Windows has no VNC server of its own. Install one, such as TightVNC or UltraVNC,
+with a password and **loopback connections allowed**, on port 5900. Let it accept only loopback connections: Roam
+carries the screen to your browser. While nothing answers, the row says how to set one up, and in a session's
+tab **Set up with Pi** asks that session to do it. Agents can screenshot the desktop once they claim it, which needs Roam running in
+your signed-in, unlocked session.
 
 ## What it stores and contacts
 

@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { discoverAll, findTarget } from "./hosts.ts";
 import { toPng } from "./png.ts";
 import type { Run, Target } from "./providers.ts";
@@ -102,7 +102,9 @@ export function agentTargets({ run, store, session, pause = () => sleep(5000) }:
 		/** Starts it, and with guest access waits until commands run in it. */
 		async up(id: string) {
 			const { target, guest } = await held(id);
-			if (target.provider === "ssh") return { id, ready: target.state === "running" };
+			if (target.provider === "ssh" || target.provider === "host") {
+				return { id, ready: target.state === "running" };
+			}
 			if (target.state !== "running") await providers.act(run, target, "start");
 			if (!providers.isVm(target) || guest === undefined) {
 				return { id, ready: !providers.isVm(target) };
@@ -133,7 +135,7 @@ export function agentTargets({ run, store, session, pause = () => sleep(5000) }:
 		},
 
 		async copy(id: string, direction: "put" | "get", local: string, remote: string) {
-			if (!local.startsWith("/")) throw new Refused("local must be a full path");
+			if (!isAbsolute(local)) throw new Refused("local must be a full path");
 			const { target, guest } = await held(id);
 			await providers.copy(run, target, guest, direction, local, remote);
 			return { id };

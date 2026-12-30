@@ -3,7 +3,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { AppsIcon, appView, ErrorLine, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { SessionParts, type SidePartProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MachinesApp, Targets } from "./contract.ts";
 import { MachinesPane } from "./contract.web.ts";
@@ -14,18 +14,19 @@ import { Images } from "./images.tsx";
 import { messages } from "./messages.ts";
 import { Pager, paged } from "./pager.tsx";
 import { ScreenView } from "./screen-view.tsx";
-import { isVm, type Listing, type Shown } from "./shown.ts";
+import { Setup, type SetupSession } from "./setup.tsx";
+import { isMachine, isVm, type Listing, type Shown } from "./shown.ts";
 import { KIND, type RowActions, TargetRow } from "./target-row.tsx";
 import css from "./web.module.css";
 
 export default defineFacet((_host, self) => {
-	appView(self, { id: MachinesApp, title: messages.message("app"), icon: AppsIcon, component: Machines });
+	appView(self, { id: MachinesApp, title: messages.message("app"), icon: AppsIcon, component: MachinesPage });
 	self.contribute(SessionParts, [
 		sidePart({
 			token: MachinesPane,
 			title: messages.message("app"),
 			icon: AppsIcon,
-			component: Machines,
+			component: MachinesTab,
 			// What is typed and searched stays while another tab shows.
 			keepMounted: true,
 		}),
@@ -47,13 +48,22 @@ function matches(target: Shown, filter: Filter, query: string): boolean {
 	const kind =
 		filter === "all" ||
 		(filter === "vms" && isVm(target)) ||
-		(filter === "containers" && !isVm(target) && target.provider !== "ssh") ||
+		(filter === "containers" && !isVm(target) && !isMachine(target)) ||
 		(filter === "running" && target.state === "running");
 	const words = `${target.host} ${target.name} ${target.detail} ${KIND[target.provider]}`.toLowerCase();
 	return kind && words.includes(query.trim().toLowerCase());
 }
 
-function Machines() {
+function MachinesPage() {
+	return <Machines />;
+}
+
+function MachinesTab({ session, conversation }: SidePartProps<undefined>) {
+	return <Machines into={{ session, conversation }} />;
+}
+
+/** `into`: the conversation a tab is beside, which can be asked to set a machine up. */
+function Machines({ into }: { into?: SetupSession }) {
 	const hold = useHeld(Targets, {}, []);
 	const { t } = useMessages(messages);
 	const remote = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -161,11 +171,12 @@ function Machines() {
 						: undefined
 			}
 			stopping={stopping(target)}
+			setup={<Setup into={into} />}
 			{...actions(target.id)}
 		/>
 	);
 	const visible = listing.targets.filter((target) => !target.hidden);
-	const on = visible.filter((target) => target.provider !== "ssh" && target.state === "running").length;
+	const on = visible.filter((target) => !isMachine(target) && target.state === "running").length;
 
 	return (
 		<div className={css.page} ref={root}>
@@ -338,16 +349,16 @@ function Group(props: {
 	const found = targets.filter((target) => matches(target, filter, query));
 	// Someone looking for a name is shown it, enabled or not. VMs are few: always shown.
 	const shown = found.filter(
-		(target) => all || query.trim() !== "" || target.enabled || isVm(target) || target.provider === "ssh",
+		(target) => all || query.trim() !== "" || target.enabled || isVm(target) || isMachine(target),
 	);
 	const hidden = found.length - shown.length;
 	const viewOnly = found.flatMap((target) =>
-		!target.enabled && !target.made && !isVm(target) && target.provider !== "ssh" ? [target.id] : [],
+		!target.enabled && !target.made && !isVm(target) && !isMachine(target) ? [target.id] : [],
 	);
 	const empty = !connecting && found.length === 0 && problems.length === 0;
 	if (empty && (filter !== "all" || query !== "")) return null;
 	// The machine itself first, then what is on, then by name.
-	const rank = (target: Shown) => (target.provider === "ssh" ? 0 : target.state === "running" ? 1 : 2);
+	const rank = (target: Shown) => (isMachine(target) ? 0 : target.state === "running" ? 1 : 2);
 	const sorted = [...shown].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 	const { page, pages, shown: onPage } = paged(sorted, asked);
 	return (

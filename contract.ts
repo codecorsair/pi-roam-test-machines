@@ -10,7 +10,7 @@ const Listing = obj({
 	targets: arr(
 		obj({
 			id: Id,
-			provider: oneOf("libvirt", "tart", "docker", "podman", "incus", "ssh"),
+			provider: oneOf("libvirt", "tart", "docker", "podman", "incus", "ssh", "host"),
 			name: str(),
 			state: oneOf("running", "off", "paused", "other"),
 			detail: str(),
@@ -23,6 +23,8 @@ const Listing = obj({
 			revertable: bool(),
 			guest: nullable(obj({ user: str(), key: str(), host: str(), password: str() })),
 			note: str(),
+			/** This device only: no VNC server answers, so there is no screen to show yet. */
+			needsSetup: bool(),
 		}),
 	),
 	images: arr(str()),
@@ -32,7 +34,11 @@ const Listing = obj({
 	/** Names in this device's SSH config, to choose a machine from. */
 	sshNames: arr(str()),
 	problems: arr(
-		obj({ provider: oneOf("libvirt", "tart", "docker", "podman", "incus", "ssh"), message: str(), host: str() }),
+		obj({
+			provider: oneOf("libvirt", "tart", "docker", "podman", "incus", "ssh", "host"),
+			message: str(),
+			host: str(),
+		}),
 	),
 });
 

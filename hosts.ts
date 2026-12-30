@@ -1,6 +1,7 @@
 // The other machines a person added, by the names their SSH setup gives them: each a target of its own, and a place
 // VMs and containers are found, with ids that start with its name.
-import { discover, on, type Problem, type Run, type Target } from "./providers.ts";
+import { hostname } from "node:os";
+import { discover, on, type Problem, type Run, type Target, thisDevice } from "./providers.ts";
 
 export interface Found {
 	targets: Target[];
@@ -41,9 +42,15 @@ async function reach(run: Run, host: string): Promise<Found> {
 	};
 }
 
+/** This device and what is on it. */
+async function here(run: Run) {
+	const { targets, problems } = await discover(run);
+	return { targets: [...thisDevice(process.platform, hostname()), ...targets], problems };
+}
+
 /** What is on this device and on `hosts`. */
 export async function discoverAll(run: Run, hosts: string[]): Promise<Found> {
-	const [local, ...remote] = await Promise.all([discover(run), ...hosts.map((host) => reach(run, host))]);
+	const [local, ...remote] = await Promise.all([here(run), ...hosts.map((host) => reach(run, host))]);
 	const problems = local.problems.map((problem) => ({ ...problem, host: "" }));
 	return {
 		targets: [local.targets, ...remote.map((found) => found.targets)].flat(),
@@ -102,7 +109,7 @@ export function remembering(run: Run, { now = Date.now, patience = PATIENCE_MS }
 	return {
 		async look(hosts: string[]): Promise<Found & { connecting: string[] }> {
 			for (const host of memories.keys()) if (!hosts.includes(host)) memories.delete(host);
-			const [local, ...remote] = await Promise.all([discover(run), ...hosts.map(one)]);
+			const [local, ...remote] = await Promise.all([here(run), ...hosts.map(one)]);
 			const heard = remote.filter((found) => found !== undefined);
 			const problems = local.problems.map((problem) => ({ ...problem, host: "" }));
 			return {
@@ -122,7 +129,7 @@ export function remembering(run: Run, { now = Date.now, patience = PATIENCE_MS }
 export async function findTarget(run: Run, hosts: string[], id: string): Promise<Target | undefined> {
 	const host = hostOf(id);
 	if (host !== "" && !hosts.includes(host)) return undefined;
-	const found = host === "" ? await discover(run) : await reach(run, host);
+	const found = host === "" ? await here(run) : await reach(run, host);
 	return found.targets.find((target) => target.id === id);
 }
 

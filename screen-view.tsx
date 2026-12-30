@@ -38,6 +38,8 @@ export function ScreenView({ name, what, address, onClose }: ScreenViewProps) {
 	const [status, setStatus] = useState<Status>("connecting");
 	const [attempt, setAttempt] = useState(0);
 	const [login, setLogin] = useState({ username: "", password: "" });
+	/** Whether the server asks for a user too, not only a password. */
+	const [named, setNamed] = useState(false);
 	/** The machine's own width over height: the frame takes it, so nothing is left black beside the picture. */
 	const [shape, setShape] = useState(4 / 3);
 	const [full, setFull] = useState(false);
@@ -60,7 +62,11 @@ export function ScreenView({ name, what, address, onClose }: ScreenViewProps) {
 			opened.scaleViewport = true;
 			opened.background = "transparent";
 			opened.addEventListener("connect", () => setStatus("connected"));
-			opened.addEventListener("credentialsrequired", () => setStatus("password"));
+			opened.addEventListener("credentialsrequired", (event) => {
+				const { types } = (event as CustomEvent<{ types: string[] }>).detail;
+				setNamed(types.includes("username"));
+				setStatus("password");
+			});
 			opened.addEventListener("disconnect", () => setStatus("ended"));
 			rfb.current = opened;
 		});
@@ -180,14 +186,16 @@ export function ScreenView({ name, what, address, onClose }: ScreenViewProps) {
 						>
 							<LockIcon className={css.overlayIcon} />
 							<p>{t("passwordHelp")}</p>
-							<label className={css.field}>
-								{t("user")}
-								<input
-									autoComplete="off"
-									value={login.username}
-									onChange={(e) => setLogin({ ...login, username: e.target.value })}
-								/>
-							</label>
+							{named && (
+								<label className={css.field}>
+									{t("user")}
+									<input
+										autoComplete="off"
+										value={login.username}
+										onChange={(e) => setLogin({ ...login, username: e.target.value })}
+									/>
+								</label>
+							)}
 							<label className={css.field}>
 								{t("secret")}
 								<input

@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { tartAct, tartAddress, tartSnapshot, tartSnapshots, tartTargets } from "./tart.ts";
 
-/** `ssh`: a machine itself, such as a Mac, reached but never started or stopped. */
+/** `ssh`: a machine itself, such as a Mac, reached but never started or stopped. `host`: the one Roam runs on. */
 /** `incus` is LXC, run by Incus. */
-export type Provider = "libvirt" | "tart" | "docker" | "podman" | "incus" | "ssh";
+export type Provider = "libvirt" | "tart" | "docker" | "podman" | "incus" | "ssh" | "host";
 export type State = "running" | "off" | "paused" | "other";
 export type Action = "start" | "stop" | "kill";
 
@@ -282,6 +282,18 @@ export async function discover(run: Run): Promise<Found> {
 	};
 }
 
+/** The machine Roam runs on, listed for its screen: only Windows so far. */
+export function thisDevice(platform: NodeJS.Platform, name: string): Target[] {
+	if (platform !== "win32") return [];
+	const rest = { detail: "Windows", group: "", made: false, host: "" };
+	return [{ id: "host:this", provider: "host", name, state: "running", ...rest }];
+}
+
+/** Only the screen is offered of this device: an agent's own shell already runs on it. */
+function notThisDevice(target: Target): asserts target is Target & { provider: Exclude<Provider, "host"> } {
+	if (target.provider === "host") throw new Error("this device offers only its screen: use your own shell and files");
+}
+
 const VM_VERBS = { start: "start", stop: "shutdown", kill: "destroy" } as const;
 
 export const isVm = (target: { provider: Provider }) => target.provider === "libvirt" || target.provider === "tart";
@@ -295,6 +307,7 @@ const RESUME = { libvirt: "resume", docker: "unpause", podman: "unpause", incus:
 
 /** Does `action` to `target`, which `discover` found: its name never comes from a caller. */
 export async function act(run: Run, target: Target, action: Action): Promise<void> {
+	notThisDevice(target);
 	if (target.provider === "ssh") throw new Error("a machine of its own can't be started or stopped from here");
 	const there = on(run, target.host);
 	if (target.provider === "tart") return tartAct(there, target.name, action);
@@ -362,6 +375,7 @@ export async function execIn(
 	command: string,
 	seconds: number,
 ): Promise<Ran> {
+	notThisDevice(target);
 	if (target.provider === "ssh") return run("ssh", [...SSH, "--", target.host, command], seconds);
 	if (isContainer(target)) {
 		const end = target.provider === "incus" ? ["--"] : [];
@@ -402,6 +416,7 @@ export async function copy(
 	local: string,
 	remote: string,
 ): Promise<void> {
+	notThisDevice(target);
 	if (target.provider === "ssh") return scp(run, SSH, direction, local, `${target.host}:${remote}`);
 	if (isVm(target)) {
 		const { options, address } = await sshTo(run, target, guest);
@@ -437,7 +452,7 @@ export async function copy(
 		if (direction === "put") {
 			await scp(run, SSH, "put", local, `${target.host}:${item}`);
 			// `folder/.` means what is in it, to the engines too.
-			const contents = local.endsWith("/.");
+			const contents = /[/\\]\.$/.test(local);
 			const named = contents ? item : `${folder}/${nameOf(local)}`;
 			await move(item, named);
 			await engineCopy(contents ? `${item}/.` : named);
@@ -471,6 +486,7 @@ function hasSnapshots(target: Target): void {
 }
 
 export async function snapshots(run: Run, target: Target): Promise<string[]> {
+	notThisDevice(target);
 	hasSnapshots(target);
 	if (target.provider === "tart") return tartSnapshots(on(run, target.host), target.name);
 	if (target.provider === "incus") {
@@ -484,6 +500,7 @@ export async function snapshots(run: Run, target: Target): Promise<string[]> {
 }
 
 export async function snapshot(run: Run, target: Target, name: string, verb: "create" | "revert"): Promise<void> {
+	notThisDevice(target);
 	hasSnapshots(target);
 	if (target.provider === "tart") return tartSnapshot(on(run, target.host), target.name, name, verb);
 	if (target.provider === "incus") {
@@ -506,8 +523,40 @@ export async function screenPort(run: Run, target: Target): Promise<number> {
 	return 5900 + Number(display);
 }
 
+/**
+ * Writes this Windows desktop to `file` as a PNG no larger than a model takes. It needs Roam to run in the signed-in
+ * user's session, unlocked: a service's session has no desktop.
+ */
+async function windowsScreen(run: Run, file: string): Promise<void> {
+	// All on one line: of standard input read line by line, a failed line would not stop the next.
+	const script = [
+		"$ErrorActionPreference = 'Stop'",
+		// A service's session gives a blank picture and no error.
+		"if ([System.Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { [Console]::Error.WriteLine('Roam is not running in a signed-in desktop session'); exit 1 }",
+		"Add-Type -AssemblyName System.Windows.Forms, System.Drawing",
+		`Add-Type -Namespace TestMachines -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'`,
+		// Without it a scaled display is cut off.
+		"[void][TestMachines.Dpi]::SetProcessDPIAware()",
+		"$area = [System.Windows.Forms.SystemInformation]::VirtualScreen",
+		"$full = New-Object System.Drawing.Bitmap $area.Width, $area.Height",
+		"[System.Drawing.Graphics]::FromImage($full).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)",
+		"$scale = [Math]::Min(1, 1568 / [Math]::Max($area.Width, $area.Height))",
+		"$small = New-Object System.Drawing.Bitmap $full, ([int]($area.Width * $scale)), ([int]($area.Height * $scale))",
+		`$small.Save(${psQuoted(file)}, [System.Drawing.Imaging.ImageFormat]::Png)`,
+	];
+	const args = ["-NoProfile", "-NonInteractive", "-Command", "-"];
+	const ran = await run("powershell", args, 60, `${script.join("; ")}\n`);
+	// Read from standard input, a failure can leave the exit code at 0.
+	const written = await stat(file).then(
+		() => true,
+		() => false,
+	);
+	if (ran.code !== 0 || !written) throw new Error(`its screen could not be captured: ${brief(ran.stderr)}`);
+}
+
 /** Writes the screen of a VM, or of a Mac, to `file` here, in whatever image format it comes in. */
 export async function screen(run: Run, target: Target, file: string, guest?: Guest): Promise<void> {
+	if (target.provider === "host") return windowsScreen(run, file);
 	if (target.provider === "ssh") {
 		// macOS usually gives the screen only to what runs in the desktop session: a tmux server started there,
 		// `-L gui`. Where its privacy protection allows SSH itself, as in Tart's images, no such server is needed.

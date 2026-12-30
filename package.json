@@ -1,6 +1,6 @@
 {
 	"name": "@jbcode/pi-roam-test-machines",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "See, control and test on VMs, containers and other machines: libvirt and Tart VMs, Docker, Podman and LXC containers, and machines over SSH, with tools for agents.",
 	"type": "module",
 	"license": "MIT",
@@ -28,7 +28,8 @@
 	},
 	"os": [
 		"linux",
-		"darwin"
+		"darwin",
+		"win32"
 	],
 	"engines": {
 		"node": ">=26.15.1"
