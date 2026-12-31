@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Added
+
+- Opt-in local libvirt baselines. A new session gets a fresh VM, while the last session can resume after release.
+
 ## [0.2.0]
 
 ### Added

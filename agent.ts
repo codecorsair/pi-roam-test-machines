@@ -8,7 +8,7 @@ import { discoverAll, findTarget } from "./hosts.ts";
 import { toPng } from "./png.ts";
 import type { Run, Target } from "./providers.ts";
 import * as providers from "./providers.ts";
-import { owned, type Store } from "./store.ts";
+import { owned, type State, type Store } from "./store.ts";
 
 /** A refusal or failure in words an agent can act on. */
 export class Refused extends Error {}
@@ -73,24 +73,53 @@ export function agentTargets({ run, store, session, pause = () => sleep(5000) }:
 
 		async claim(id: string) {
 			const target = await find(id);
-			const already = await store.update((state) => {
-				if (!state.enabled.includes(id)) throw new Refused(`${id} is view only: a person has to enable it`);
-				const holder = state.claims[id];
-				if (holder !== undefined && holder !== session) throw new Refused(`another session holds ${id}`);
-				state.claims[id] = session;
-				return holder === session;
-			});
-			const note =
-				!already && target.state === "running"
-					? "It was already running: something outside this plugin may be using it. Look before you change it."
-					: "";
-			return { id, state: target.state, note };
+			if (store.preparing.has(id)) throw new Refused(`${id} is being prepared; try again shortly`);
+			store.preparing.add(id);
+			try {
+				const result = await store.update((state) => {
+					const baseline = claimPolicy(state, target, session);
+					if (state.claims[id] === session) return { note: "" };
+					const last = state.lastClaims[id];
+					if (baseline !== undefined) {
+						if (last?.session !== session || last.baseline !== baseline) {
+							if (target.state !== "off") throw new Refused(`Have ${id} shut down before restoring ${baseline}`);
+							// Revoke resume before touching the disk, even if the restore fails or Roam stops.
+							delete state.lastClaims[id];
+							return { baseline };
+						}
+						state.claims[id] = session;
+						return {
+							note: `Resuming this session's VM. Revert to ${baseline} for a fresh start. Shut down before release.`,
+						};
+					}
+					delete state.lastClaims[id];
+					state.claims[id] = session;
+					const note =
+						target.state === "running"
+							? "It was already running: something outside this plugin may be using it. Look before you change it."
+							: "";
+					return { note };
+				});
+				if (result.baseline === undefined) return { id, state: target.state, note: result.note };
+				const baseline = result.baseline;
+				await providers.restoreOffline(run, target, baseline);
+				const restored = await find(id);
+				await store.update((state) => {
+					if (claimPolicy(state, restored, session) !== baseline) throw new Refused(`Baseline changed for ${id}`);
+					state.claims[id] = session;
+					state.lastClaims[id] = { session, baseline };
+				});
+				return { id, state: restored.state, note: `Restored ${baseline}. Shut down before release.` };
+			} finally {
+				store.preparing.delete(id);
+			}
 		},
 
 		async release(id: string) {
 			const { target } = await held(id);
 			if (target.made) await providers.removeContainer(run, target);
 			await store.update((state) => {
+				if (state.claims[id] !== session) throw new Refused(`claim ${id} first`);
 				delete state.claims[id];
 				if (!target.made) return;
 				state.enabled = state.enabled.filter((item) => item !== id);
@@ -159,7 +188,8 @@ export function agentTargets({ run, store, session, pause = () => sleep(5000) }:
 		},
 
 		async snapshot(id: string, name: string) {
-			const { target } = await held(id);
+			const { target, state } = await held(id);
+			if (state.baselines[id] === name) throw new Refused(`${name} is reserved for the baseline`);
 			await providers.snapshot(run, target, named(name), "create");
 			return { id };
 		},
@@ -202,6 +232,21 @@ export function agentTargets({ run, store, session, pause = () => sleep(5000) }:
 			return { id };
 		},
 	};
+}
+
+/** Check the owner's permissions both before a restore and before publishing the claim. */
+function claimPolicy(state: State, target: Target, session: string) {
+	const { id } = target;
+	if (state.hidden.includes(id) || !state.enabled.includes(id))
+		throw new Refused(`${id} is view only: a person has to enable it`);
+	const holder = state.claims[id];
+	if (holder !== undefined && holder !== session) throw new Refused(`another session holds ${id}`);
+	const baseline = state.baselines[id];
+	if (baseline === undefined) return;
+	if (target.provider !== "libvirt" || target.host !== "")
+		throw new Refused("Only local libvirt VMs support baselines");
+	if (!state.revertable.includes(id)) throw new Refused(`A person has to allow reverting ${id} before claiming it`);
+	return named(baseline);
 }
 
 function named(name: string): string {

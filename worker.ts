@@ -48,14 +48,15 @@ export default defineFacet((_host, self) => {
 		}),
 		defineTool({
 			name: named("claim"),
-			description: "Reserves an enabled target for this session. Every tool below needs the claim. Heed its note.",
+			description:
+				"Reserves an enabled target. A VM with a baseline resets for a new session. Heed the returned note.",
 			parameters: obj({ id: Id }),
 			structuredOutputSchema: obj({ id: str(), state: str(), note: str() }),
 			execute: (args, _api, context) => ask(context, (t, ctx) => t.claim(args, ctx)),
 		}),
 		defineTool({
 			name: named("release"),
-			description: "Gives a target back; a disposable container is removed with everything in it.",
+			description: "Gives a target back. Shut down a baseline VM first. Disposable containers are removed.",
 			parameters: obj({ id: Id }),
 			structuredOutputSchema: obj({ id: str(), removed: bool() }),
 			execute: (args, _api, context) => ask(context, (t, ctx) => t.unclaim(args, ctx)),

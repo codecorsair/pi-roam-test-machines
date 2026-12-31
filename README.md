@@ -55,6 +55,25 @@ and create. The session's agents need Work on This device, and each tool can be 
 - **Disposable containers** come only from allowed images, with no host mounts or privileges. Only containers this Pi
   made are ever removed.
 
+### Fresh VM for each new session
+
+A local libvirt VM can start from a named snapshot on its first claim and whenever the claiming session changes.
+This **discards the previous session's unsaved work**. Use a dedicated test VM and a trusted snapshot taken while
+it was shut down. Enable the VM and **Agents may revert to snapshots**. With no claim held and Roam stopped,
+add a `baselines` entry to `test-machines/state.json` in Pi's state folder, preserving all other fields:
+
+```json
+{ "baselines": { "libvirt:system:windows-test": "desktop-ready" } }
+```
+
+- Shut the guest down before release. Release keeps the disk. The same session can reclaim it after a Roam
+  restart if nobody else claimed it. For a fresh start in that session, use `revert` with the baseline name.
+- If a reset is needed and the VM isn't off, the claim fails instead of interrupting it. A failed restore
+  grants no claim. Taking a snapshot with the baseline name is refused.
+- Remove the entry and its matching `lastClaims` record with Roam stopped to return to ordinary claims.
+  Targets without a baseline are unchanged. These rules coordinate agents, not direct hypervisor access.
+  A reset doesn't delete other snapshots or isolate them from agents with revert permission.
+
 ## Copying files
 
 A `get` from a container on another machine refuses anything holding symbolic links, which would otherwise be followed

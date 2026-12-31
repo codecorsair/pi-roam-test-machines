@@ -514,6 +514,13 @@ export async function snapshot(run: Run, target: Target, name: string, verb: "cr
 	succeeded(await virsh(on(run, target.host), target.group, args, 900));
 }
 
+/** Recheck power immediately before an automatic revert. Discovery may be stale. */
+export async function restoreOffline(run: Run, target: Target, baseline: string) {
+	const state = succeeded(await virsh(run, target.group, ["domstate", "--domain", target.name]));
+	if (state.trim() !== "shut off") throw new Error(`Have ${target.id} shut down before restoring ${baseline}`);
+	await snapshot(run, target, baseline, "revert");
+}
+
 /** The port of a running VM's VNC server, on its machine's loopback. */
 export async function screenPort(run: Run, target: Target): Promise<number> {
 	if (target.provider !== "libvirt") throw new Error("a container has no screen");

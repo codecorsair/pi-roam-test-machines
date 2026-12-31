@@ -8,6 +8,10 @@ export interface State {
 	enabled: string[];
 	/** By target: the session holding it. */
 	claims: Record<string, string>;
+	/** Local libvirt target id to the snapshot an owner chose for automatic resets. */
+	baselines: Record<string, string>;
+	/** Only a successful claim of this baseline can be resumed. */
+	lastClaims: Record<string, { session: string; baseline: string }>;
 	guests: Record<string, Guest>;
 	/** Targets a person lets agents revert to a snapshot. */
 	revertable: string[];
@@ -40,6 +44,8 @@ export function openStore(folder: string) {
 		const empty: State = {
 			enabled: [],
 			claims: {},
+			baselines: {},
+			lastClaims: {},
 			guests: {},
 			revertable: [],
 			images: [],
@@ -56,6 +62,8 @@ export function openStore(folder: string) {
 	}
 	return {
 		read,
+		/** Reserve a target across a slow restore without publishing a claim or blocking unrelated writes. */
+		preparing: new Set<string>(),
 		/** Changes the state, one change at a time; a `change` that throws writes nothing. */
 		update<T>(change: (state: State) => T): Promise<T> {
 			const next = writing
