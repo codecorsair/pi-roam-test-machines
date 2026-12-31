@@ -152,9 +152,15 @@ esac`,
 			await page.browser.click("[data-tm-query]");
 			await page.browser.wait(`!document.body.textContent.includes("alpine:3")`);
 			await page.browser.click('[data-tm-view="targets"]');
-			// The same page as a tab of a session, beside its chat.
 			const { server } = page;
 			const pi = await server.host.root(async (call) => (await call.get(Things, {})).pi({}, call), context);
+			// Reached from its row in Pi's Settings too.
+			await page.open(`/w/${pi}/settings`);
+			await page.browser.wait(`Boolean(document.querySelector('[data-tm-settings-row]'))`);
+			// Below the fold, under lists still arriving: pressed where it is, not at a point on the screen.
+			await page.browser.evaluate(`document.querySelector('[data-tm-settings-row]').click()`);
+			await page.browser.wait(`Boolean(document.querySelector('${card}'))`);
+			// The same page as a tab of a session, beside its chat.
 			const provider = await testModelProvider(server, { workspace: pi, by: page.as, script: [] }, context);
 			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 			const by = { kind: "person", person: page.as.person } as const;

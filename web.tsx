@@ -1,8 +1,19 @@
-// Test Machines, as an app and a session tab: targets grouped by the machine they are on, the images disposable
+// Test Machines, as an app (also reached from Pi's Settings) and a session tab: targets grouped by the machine they are on, the images disposable
 // containers may use, and a target's screen over both.
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { AppsIcon, appView, ErrorLine, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	AppsIcon,
+	appView,
+	ErrorLine,
+	homePath,
+	PiSettings,
+	useAction,
+	useHeld,
+	useLinkHref,
+	useMessages,
+	ValueRow,
+} from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, type SidePartProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MachinesApp, Targets } from "./contract.ts";
@@ -13,6 +24,7 @@ import { AddIcon, ComputerIcon, DnsIcon, LayersIcon, SearchIcon, TerminalIcon, V
 import { Images } from "./images.tsx";
 import { messages } from "./messages.ts";
 import { Pager, paged } from "./pager.tsx";
+import { testMachinesPlugin } from "./plugin.ts";
 import { ScreenView } from "./screen-view.tsx";
 import { Setup, type SetupSession } from "./setup.tsx";
 import { isMachine, isVm, type Listing, type Shown } from "./shown.ts";
@@ -30,6 +42,9 @@ export default defineFacet((_host, self) => {
 			// What is typed and searched stays while another tab shows.
 			keepMounted: true,
 		}),
+	]);
+	self.contribute(PiSettings, [
+		{ slot: "this-pi", part: testMachinesPlugin.id("settings"), order: 20, component: SettingsRow },
 	]);
 	self.contribute(Translations, messages.translations);
 });
@@ -52,6 +67,20 @@ function matches(target: Shown, filter: Filter, query: string): boolean {
 		(filter === "running" && target.state === "running");
 	const words = `${target.host} ${target.name} ${target.detail} ${KIND[target.provider]}`.toLowerCase();
 	return kind && words.includes(query.trim().toLowerCase());
+}
+
+/** Pi's "This Pi → Test Machines" row, for owners: opens the page. */
+function SettingsRow() {
+	const { t } = useMessages(messages);
+	const href = useLinkHref();
+	return (
+		<ValueRow
+			data={{ "data-tm-settings-row": "" }}
+			Icon={AppsIcon}
+			href={href(homePath([], MachinesApp))}
+			label={t("app")}
+		/>
+	);
 }
 
 function MachinesPage() {

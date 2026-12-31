@@ -3,6 +3,7 @@
 ### Added
 
 - Opt-in local libvirt baselines. A new session gets a fresh VM, while the last session can resume after release.
+- A **Test Machines** row under **This Pi** in Pi's Settings, opening the page.
 
 ## [0.2.0]
 

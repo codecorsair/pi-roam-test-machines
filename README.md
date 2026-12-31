@@ -27,8 +27,8 @@ The plugin makes no VMs and installs nothing. It finds what these tools already 
 
 ## Use
 
-Open the **Test Machines** tab from the **+** menu above a session's panes, or the full page from **⌘K → Switch app**.
-Only owners can.
+Open the **Test Machines** tab from the **+** menu above a session's panes, or the full page from **⌘K → Switch app** or
+from **This Pi** in the Global workspace's Settings. Only owners can.
 
 1. Everything found is **view only**. Press **Enable** on what may be changed. Containers you haven't enabled are
    folded away.
