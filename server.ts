@@ -101,7 +101,6 @@ export default defineFacet((host) => {
 						state.enabled = toggled(state.enabled, id, enabled);
 						if (enabled) return;
 						delete state.claims[id];
-						delete state.lastClaims[id];
 						// Enabled again, it starts without what was allowed before.
 						state.revertable = toggled(state.revertable, id, false);
 					});
@@ -129,7 +128,6 @@ export default defineFacet((host) => {
 					}
 					await store.update((state) => {
 						delete state.claims[id];
-						delete state.lastClaims[id];
 						if (!target.made) return;
 						state.enabled = toggled(state.enabled, id, false);
 						state.made = toggled(state.made, id, false);
@@ -140,7 +138,6 @@ export default defineFacet((host) => {
 				revertable: async ({ id, allowed }) => {
 					await store.update((state) => {
 						state.revertable = toggled(state.revertable, id, allowed);
-						if (!allowed) delete state.lastClaims[id];
 					});
 					return list();
 				},
@@ -189,7 +186,6 @@ export default defineFacet((host) => {
 							state.enabled = toggled(state.enabled, id, false);
 							state.revertable = toggled(state.revertable, id, false);
 							delete state.claims[id];
-							delete state.lastClaims[id];
 						}
 					});
 					return list();

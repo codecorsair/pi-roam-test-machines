@@ -12,6 +12,7 @@ const baseline = "desktop-ready";
 let folder: string;
 let store: Store;
 let power: string;
+let actualPower: string | undefined;
 let restores: number;
 let restore: () => Promise<void>;
 
@@ -20,7 +21,7 @@ const run: Run = async (command, args) => {
 	if (command !== "virsh") return { code: null, stdout: "", stderr: "" };
 	if (args[1] !== "qemu:///system") return ok();
 	if (args[2] === "list") return ok(` -    windows-test    ${power}\n 1    runner    running\n`);
-	if (args[2] === "domstate") return ok(`${power}\n`);
+	if (args[2] === "domstate") return ok(`${actualPower ?? power}\n`);
 	assert.deepEqual(args.slice(2), ["snapshot-revert", "--domain", "windows-test", baseline]);
 	restores++;
 	await restore();
@@ -33,6 +34,7 @@ beforeEach(async () => {
 	folder = await mkdtemp(join(tmpdir(), "test-machines-baseline-"));
 	store = openStore(folder);
 	power = "shut off";
+	actualPower = undefined;
 	restores = 0;
 	restore = async () => {};
 	await store.update((state) => {
@@ -110,4 +112,18 @@ it("rechecks the owner's permission after a slow restore without blocking other 
 	assert.equal(state.claims[id], undefined);
 	assert.equal(state.lastClaims[id], undefined);
 	assert.equal(state.claims["libvirt:system:runner"], "other");
+});
+
+it("preserves resume when the power check catches stale discovery", async () => {
+	const agent = session("first");
+	await agent.claim(id);
+	await agent.release(id);
+	actualPower = "paused";
+	await assert.rejects(session("second").claim(id), /shut down/);
+	assert.match((await agent.claim(id)).note, /Resuming/);
+	await store.update((state) => {
+		state.revertable = [];
+	});
+	await agent.claim(id);
+	assert.equal(restores, 1);
 });

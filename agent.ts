@@ -83,8 +83,6 @@ export function agentTargets({ run, store, session, pause = () => sleep(5000) }:
 					if (baseline !== undefined) {
 						if (last?.session !== session || last.baseline !== baseline) {
 							if (target.state !== "off") throw new Refused(`Have ${id} shut down before restoring ${baseline}`);
-							// Revoke resume before touching the disk, even if the restore fails or Roam stops.
-							delete state.lastClaims[id];
 							return { baseline };
 						}
 						state.claims[id] = session;
@@ -102,7 +100,13 @@ export function agentTargets({ run, store, session, pause = () => sleep(5000) }:
 				});
 				if (result.baseline === undefined) return { id, state: target.state, note: result.note };
 				const baseline = result.baseline;
-				await providers.restoreOffline(run, target, baseline);
+				await providers.requireShutOff(run, target);
+				// A power check can refuse without losing work. Once a restore starts, even a crash must invalidate resume.
+				await store.update((state) => {
+					if (claimPolicy(state, target, session) !== baseline) throw new Refused(`Baseline changed for ${id}`);
+					delete state.lastClaims[id];
+				});
+				await providers.snapshot(run, target, baseline, "revert");
 				const restored = await find(id);
 				await store.update((state) => {
 					if (claimPolicy(state, restored, session) !== baseline) throw new Refused(`Baseline changed for ${id}`);
@@ -242,7 +246,7 @@ function claimPolicy(state: State, target: Target, session: string) {
 	const holder = state.claims[id];
 	if (holder !== undefined && holder !== session) throw new Refused(`another session holds ${id}`);
 	const baseline = state.baselines[id];
-	if (baseline === undefined) return;
+	if (holder === session || baseline === undefined) return;
 	if (target.provider !== "libvirt" || target.host !== "")
 		throw new Refused("Only local libvirt VMs support baselines");
 	if (!state.revertable.includes(id)) throw new Refused(`A person has to allow reverting ${id} before claiming it`);
