@@ -2,7 +2,7 @@
 
 ## Status
 
-Active: implementation tested in isolation. Independent review next. Activation is separate.
+Verified and independently approved on the feature branch. Live validation and activation await the owner.
 
 ## Request and scope
 
@@ -28,12 +28,16 @@ Pi owns plugin code, tests and docs. Reviewer is read-only.
 
 ## Verification matrix
 
-- Worktree: `node --test test/{agent,baseline,hidden,providers}.test.ts` passed 21 tests.
-- Isolated copy with the existing SDK 1.12.0, Node 26.15.1 and simulated providers: `tsc -p .`, Biome 2.3.5, all 40 Node tests including Chromium and the worker harness, and packed plugin validation passed. The plugin name warning predates this feature. No dependency changes.
+- Worktree: `node --test test/{agent,baseline,hidden,providers}.test.ts` passed 22 tests.
+- Isolated copy with the existing SDK 1.12.0, Node 26.15.1 and simulated providers: `tsc -p .`, Biome 2.3.5, all 42 Node tests including Chromium and the worker harness, and packed plugin validation passed. The plugin name warning predates this feature. No dependency changes.
 
 ## Review
 
-Pending pinned diff.
+Independent read-only reviewer `baseline-review` requested a fix for owner release clearing resume history at `f4ba43b`. Fixed in `faab499` with server handler and stale power tests. Standards and specification approved on follow-up. Parent Pi was the only mutator.
+
+- Clean before and after review, tree `f1c3421e9f9eb1472817915f2754306f9b3e8e75`.
+- `git diff --binary --full-index --find-renames 86b45cfb6da4430cad9b3938816b3fa71253776d...faab4991da9576d3185996168862b018c629db8f --`
+- Reviewer confirmed SHA-256 `c3d9e850d77b3114e12a74079058d41ed9321d1a8b82b0e74af112a8bc2763e5`.
 
 ## Integration and rollback
 
@@ -41,4 +45,4 @@ Keep off the loaded branch until approval. Discard the isolated branch before ac
 
 ## Checkpoints and blockers
 
-Source synchronized. No live destructive tests authorized.
+Source synchronized at the recorded base. No live destructive tests authorized. The owner must confirm baseline and guest recovery before the first reset. Direct libvirt access remains outside the claim policy.
